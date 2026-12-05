@@ -61,7 +61,7 @@ def _render_pie(df: pd.DataFrame, group_col: str, title: str, values_col: str = 
 
 def render_orders_solving_tab():
     st.header("🧩 Phân Tích Đơn Hàng Theo Vị Trí & Ca Giao (Orders Solving)")
-    st.caption("📊 *Trích xuất tự động Tỉnh/Thành, chuẩn hóa Ca giao hàng và trực quan hóa trên 3 trục: Số lượng — Thể tích — Trọng lượng.*")
+    st.caption("📊 *Chỉnh sửa trực tiếp Ca giao hàng qua dropdown trên bảng; hệ thống tự động cập nhật KPI và biểu đồ.*")
 
     if "ord_final_df" not in st.session_state or st.session_state["ord_final_df"].empty:
         st.warning("⚠️ Chưa tìm thấy dữ liệu Đơn hàng. Vui lòng hoàn tất **Bước 4: Khai báo Đơn hàng** trước!")
@@ -72,65 +72,91 @@ def render_orders_solving_tab():
     df_orders["TOTAL_WEIGHT_KG"] = df_orders["TOTAL_WEIGHT_KG"].apply(parse_num)
     df_orders["QUANTITY"]        = df_orders["QUANTITY"].apply(lambda x: max(1, int(parse_num(x) or 1)))
     df_orders["PROVINCE"]        = df_orders["LOCATION"].apply(detect_province)
-    df_orders["SHIFT_CLEAN"]     = df_orders["SHIFT"].apply(normalize_shift)
+    df_orders["SHIFT"]           = df_orders["SHIFT"].apply(normalize_shift)
 
-    # Bộ lọc nhanh theo Ca giao hàng (Dropdown)
+    # Bộ lọc nhanh theo Ca giao hàng
     selected_shift = st.selectbox(
-        "⏰ Lọc dữ liệu phân tích theo Ca giao hàng:",
+        "⏰ Lọc nhanh theo Ca giao hàng:",
         options=["Tất cả các ca", *SHIFT_OPTIONS],
         index=0,
         key="solving_filter_shift"
     )
-    if selected_shift != "Tất cả các ca":
-        df_orders = df_orders[df_orders["SHIFT_CLEAN"] == selected_shift]
+    view_df = df_orders if selected_shift == "Tất cả các ca" else df_orders[df_orders["SHIFT"] == selected_shift].copy()
 
-    if df_orders.empty:
+    if view_df.empty:
         st.info(f"Không có đơn hàng nào thuộc **{selected_shift}**.")
         return
 
-    # 1. KPI Cards & Bảng tổng hợp
+    # 1. Bảng chỉnh sửa trực tiếp Ca giao hàng
     st.divider()
-    st.markdown("### 📋 1. Bảng Tổng Hợp Chi Tiết Đơn Hàng")
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Tổng Số Đơn", f"{len(df_orders):,} đơn")
-    k2.metric("Tổng Sản Phẩm", f"{df_orders['QUANTITY'].sum():,} units")
-    k3.metric("Tổng Thể Tích", f"{df_orders['TOTAL_VOLUME_M3'].sum():,.2f} m³")
-    k4.metric("Tổng Trọng Lượng", f"{df_orders['TOTAL_WEIGHT_KG'].sum():,.1f} kg")
+    st.markdown("### 📋 1. Bảng Tổng Hợp & Điều Phối Ca Giao Hàng")
 
-    display_map = {
-        "ORDER_ID": "Mã Đơn", "CUSTOMER_NAME": "Khách Hàng", "LOCATION": "Địa Chỉ Giao",
-        "PROVINCE": "Tỉnh/Thành", "SHIFT_CLEAN": "Ca Giao", "PRODUCT_ID": "Mã SP",
-        "QUANTITY": "Số Lượng", "TOTAL_VOLUME_M3": "Thể Tích (m³)",
-        "TOTAL_WEIGHT_KG": "Trọng Lượng (kg)", "TYPE": "Loại Đơn"
-    }
-    st.dataframe(
-        df_orders[list(display_map.keys())].rename(columns=display_map),
-        use_container_width=True
+    display_cols = [
+        "ORDER_ID", "CUSTOMER_NAME", "LOCATION", "PROVINCE", "SHIFT",
+        "PRODUCT_ID", "QUANTITY", "TOTAL_VOLUME_M3", "TOTAL_WEIGHT_KG", "TYPE"
+    ]
+    locked_cols = [c for c in display_cols if c != "SHIFT"]
+
+    edited_df = st.data_editor(
+        view_df[display_cols],
+        num_rows="fixed",
+        use_container_width=True,
+        disabled=locked_cols,
+        column_config={
+            "ORDER_ID":        st.column_config.TextColumn("Mã Đơn", pinned=True),
+            "CUSTOMER_NAME":   st.column_config.TextColumn("Khách Hàng"),
+            "LOCATION":        st.column_config.TextColumn("Địa Chỉ Giao"),
+            "PROVINCE":        st.column_config.TextColumn("Tỉnh/Thành"),
+            "SHIFT":           st.column_config.SelectboxColumn(
+                "⏰ Ca Giao (Chọn khung giờ)",
+                options=SHIFT_OPTIONS,
+                required=True,
+                width="medium"
+            ),
+            "PRODUCT_ID":      st.column_config.TextColumn("Mã SP"),
+            "QUANTITY":        st.column_config.NumberColumn("Số Lượng", format="%d"),
+            "TOTAL_VOLUME_M3": st.column_config.NumberColumn("Thể Tích (m³)", format="%.4f"),
+            "TOTAL_WEIGHT_KG": st.column_config.NumberColumn("Trọng Lượng (kg)", format="%.2f"),
+            "TYPE":            st.column_config.TextColumn("Loại Đơn"),
+        },
+        key="orders_solving_shift_editor"
     )
 
-    # 2. Biểu đồ theo SỐ LƯỢNG ĐƠN HÀNG
+    # Đồng bộ ngược thay đổi Ca giao hàng vào Session State gốc
+    if not edited_df["SHIFT"].equals(view_df["SHIFT"]):
+        st.session_state["ord_final_df"].loc[edited_df.index, "SHIFT"] = edited_df["SHIFT"]
+        st.rerun()
+
+    # 2. KPI Cards (Tính theo dữ liệu mới nhất sau khi chỉnh Ca)
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Tổng Số Đơn", f"{len(edited_df):,} đơn")
+    k2.metric("Tổng Sản Phẩm", f"{edited_df['QUANTITY'].sum():,} units")
+    k3.metric("Tổng Thể Tích", f"{edited_df['TOTAL_VOLUME_M3'].sum():,.2f} m³")
+    k4.metric("Tổng Trọng Lượng", f"{edited_df['TOTAL_WEIGHT_KG'].sum():,.1f} kg")
+
+    # 3. Biểu đồ theo SỐ LƯỢNG ĐƠN HÀNG
     st.divider()
     st.markdown("### 📊 2. Phân Bổ Theo Đơn Vị: SỐ LƯỢNG ĐƠN HÀNG")
     c1, c2 = st.columns(2)
     with c1:
-        _render_pie(df_orders, "PROVINCE", "Số Lượng Đơn Theo Tỉnh/Thành", palette=px.colors.qualitative.Pastel)
+        _render_pie(edited_df, "PROVINCE", "Số Lượng Đơn Theo Tỉnh/Thành", palette=px.colors.qualitative.Pastel)
     with c2:
-        _render_pie(df_orders, "SHIFT_CLEAN", "Số Lượng Đơn Theo Ca Giao", palette=px.colors.qualitative.Set3)
+        _render_pie(edited_df, "SHIFT", "Số Lượng Đơn Theo Ca Giao", palette=px.colors.qualitative.Set3)
 
-    # 3. Biểu đồ theo THỂ TÍCH (m³)
+    # 4. Biểu đồ theo THỂ TÍCH (m³)
     st.divider()
     st.markdown("### 📦 3. Phân Bổ Theo Đơn Vị: THỂ TÍCH (m³)")
     c3, c4 = st.columns(2)
     with c3:
-        _render_pie(df_orders, "PROVINCE", "Tổng Thể Tích (m³) Theo Tỉnh/Thành", values_col="TOTAL_VOLUME_M3", palette=px.colors.qualitative.Bold)
+        _render_pie(edited_df, "PROVINCE", "Tổng Thể Tích (m³) Theo Tỉnh/Thành", values_col="TOTAL_VOLUME_M3", palette=px.colors.qualitative.Bold)
     with c4:
-        _render_pie(df_orders, "SHIFT_CLEAN", "Tổng Thể Tích (m³) Theo Ca Giao", values_col="TOTAL_VOLUME_M3", palette=px.colors.qualitative.Safe)
+        _render_pie(edited_df, "SHIFT", "Tổng Thể Tích (m³) Theo Ca Giao", values_col="TOTAL_VOLUME_M3", palette=px.colors.qualitative.Safe)
 
-    # 4. Biểu đồ theo TRỌNG LƯỢNG (kg)
+    # 5. Biểu đồ theo TRỌNG LƯỢNG (kg)
     st.divider()
     st.markdown("### ⚖️ 4. Phân Bổ Theo Đơn Vị: TRỌNG LƯỢNG (kg)")
     c5, c6 = st.columns(2)
     with c5:
-        _render_pie(df_orders, "PROVINCE", "Tổng Trọng Lượng (kg) Theo Tỉnh/Thành", values_col="TOTAL_WEIGHT_KG", palette=px.colors.qualitative.Prism)
+        _render_pie(edited_df, "PROVINCE", "Tổng Trọng Lượng (kg) Theo Tỉnh/Thành", values_col="TOTAL_WEIGHT_KG", palette=px.colors.qualitative.Prism)
     with c6:
-        _render_pie(df_orders, "SHIFT_CLEAN", "Tổng Trọng Lượng (kg) Theo Ca Giao", values_col="TOTAL_WEIGHT_KG", palette=px.colors.qualitative.Vivid)
+        _render_pie(edited_df, "SHIFT", "Tổng Trọng Lượng (kg) Theo Ca Giao", values_col="TOTAL_WEIGHT_KG", palette=px.colors.qualitative.Vivid)
