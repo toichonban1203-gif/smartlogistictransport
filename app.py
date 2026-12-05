@@ -12,18 +12,20 @@ from modules.fleet_master import render_fleet_input_section
 from modules.warehouse_master import render_warehouse_input_section
 from modules.product_master import render_product_input_section
 from modules.orders_master import render_orders_input_section
+from modules.orders_solving import render_orders_solving_tab
+from modules.pre_routing import render_pre_routing_tab
 
 # ============================================================================
-# ⚙️ CẤU HÌNH TRANG & METADATA
+# ⚙️ CẤU HÌNH TRANG & METADATA HỆ THỐNG
 # ============================================================================
 st.set_page_config(
-    page_title="Smart Logistics - Master Data Hub",
+    page_title="Smart Logistics - Transportation Hub",
     page_icon="🚛",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-MODULES_META = [
+MASTER_MODULES = [
     ("fleet_final_df", "🚚 1. Hạm đội xe", "DIM_VEHICLE"),
     ("wh_final_df",    "🏭 2. Kho bãi",    "DIM_WAREHOUSE"),
     ("prod_final_df",  "📦 3. Sản phẩm",   "DIM_PRODUCT"),
@@ -36,28 +38,42 @@ MODULES_META = [
 def render_sidebar():
     with st.sidebar:
         st.title("🚛 Smart Logistics")
-        st.caption("Hệ thống chuẩn hóa Master Data & Tối ưu vận tải")
+        st.caption("Hệ thống chuẩn hóa dữ liệu & Tối ưu vận tải")
         st.divider()
 
-        st.markdown("### 📊 Trạng thái dữ liệu")
+        # 1. Trạng thái dữ liệu nền (Module 1)
+        st.markdown("### 📊 1. Dữ liệu đầu vào")
         ready_count = 0
-        for state_key, label, _ in MODULES_META:
+        for state_key, label, _ in MASTER_MODULES:
             df = st.session_state.get(state_key)
             if df is not None and not df.empty:
                 valid_rows = (df["KIỂM_TRA"] == "✅ Hợp lệ").sum() if "KIỂM_TRA" in df.columns else len(df)
-                st.success(f"**{label}**: {valid_rows}/{len(df)} dòng hợp lệ")
+                st.success(f"**{label}**: {valid_rows}/{len(df)} hợp lệ")
                 ready_count += 1
             else:
                 st.info(f"**{label}**: Chưa có dữ liệu")
 
-        st.progress(ready_count / len(MODULES_META))
+        # 2. Trạng thái tham số định tuyến (Module 2)
+        st.markdown("### ⚙️ 2. Tham số Pre-Routing")
+        pr_cfg = st.session_state.get("pre_routing_config")
+        tf_df = st.session_state.get("traffic_final_df")
+        if pr_cfg:
+            tf_cnt = len(tf_df) if (tf_df is not None and not tf_df.empty) else 0
+            st.success(f"**Cấu hình vận tải**: Đã lưu ({tf_cnt} phường)")
+        else:
+            st.info("**Cấu hình vận tải**: Chưa thiết lập")
+
+        total_steps = len(MASTER_MODULES) + 1
+        current_progress = (ready_count + (1 if pr_cfg else 0)) / total_steps
+        st.progress(current_progress)
         st.divider()
 
+        # Nút xuất file Excel tổng hợp Master Data
         if ready_count > 0:
             st.markdown("### 📦 Xuất dữ liệu tổng hợp")
             master_buffer = io.BytesIO()
             with pd.ExcelWriter(master_buffer, engine="openpyxl") as writer:
-                for state_key, _, sheet_name in MODULES_META:
+                for state_key, _, sheet_name in MASTER_MODULES:
                     df = st.session_state.get(state_key)
                     if df is not None and not df.empty:
                         clean_df = df.drop(columns=["KIỂM_TRA", "TRẠNG_THÁI_GEOCODE"], errors="ignore")
@@ -84,12 +100,15 @@ def render_sidebar():
 def main():
     render_sidebar()
 
-    st.title("🌐 Trung Tâm Chuẩn Hóa Dữ Liệu Logistics")
-    st.caption("Hoàn tất khai báo 4 nhóm dữ liệu đầu vào theo thứ tự từ trên xuống dưới.")
+    st.title("🌐 Hệ Thống Quản Trị & Tối Ưu Vận Tải Thông Minh")
+    st.caption("Hoàn tất khai báo dữ liệu nền ở Tab 1, sau đó phân tích nhu cầu & thiết lập tham số vận hành ở Tab 2.")
 
-    # Tạo 1 Tab chính duy nhất (sẵn sàng để sau này cậu thêm Tab 2: Tối ưu tuyến đường...)
-    (tab_input,) = st.tabs(["📥 Khai báo dữ liệu đầu vào"])
+    tab_input, tab_prerouting = st.tabs([
+        "📥 Tab 1: Khai báo dữ liệu đầu vào",
+        "🧩 Tab 2: Phân tích đơn hàng & Pre-Routing"
+    ])
 
+    # TAB 1: GỘP TOÀN BỘ 4 BƯỚC MASTER DATA
     with tab_input:
         with st.expander("🚚 BƯỚC 1: KHAI BÁO HẠM ĐỘI XE (FLEET MASTER DATA)", expanded=True):
             render_fleet_input_section()
@@ -102,6 +121,14 @@ def main():
 
         with st.expander("🧾 BƯỚC 4: KHAI BÁO DANH SÁCH ĐƠN HÀNG (ORDERS MASTER DATA)", expanded=True):
             render_orders_input_section()
+
+    # TAB 2: PHÂN TÍCH ĐƠN HÀNG & CẤU HÌNH PRE-ROUTING
+    with tab_prerouting:
+        with st.expander("📊 PHẦN 1: PHÂN TÍCH CƠ CẤU ĐƠN HÀNG (ORDERS SOLVING)", expanded=True):
+            render_orders_solving_tab()
+
+        with st.expander("⚙️ PHẦN 2: QUY ĐỊNH VẬN TẢI, TẮC ĐƯỜNG & VẬN TỐC (PRE-ROUTING)", expanded=True):
+            render_pre_routing_tab()
 
 if __name__ == "__main__":
     main()
