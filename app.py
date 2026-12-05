@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
+import os
+import sys
 import io
 import pandas as pd
 import streamlit as st
+
+# Đảm bảo Python luôn nhận diện đúng thư mục gốc của repo trên Streamlit Cloud
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modules1.fleet_master import render_fleet_input_section
 from modules1.warehouse_master import render_warehouse_input_section
