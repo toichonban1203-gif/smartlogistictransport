@@ -18,6 +18,9 @@ from modules.orders_master import render_orders_input_section
 from modules2.orders_solving import render_orders_solving_tab
 from modules2.pre_routing import render_pre_routing_tab
 
+# Import từ thư mục modules3 (OSRM + OR-Tools Routing Engine)
+from modules3.routing_engine import render_routing_engine_tab
+
 # ============================================================================
 # ⚙️ CẤU HÌNH TRANG & METADATA HỆ THỐNG
 # ============================================================================
@@ -66,8 +69,21 @@ def render_sidebar():
         else:
             st.info("**Cấu hình vận tải**: Chưa thiết lập")
 
-        total_steps = len(MASTER_MODULES) + 1
-        current_progress = (ready_count + (1 if pr_cfg else 0)) / total_steps
+        # 3. Trạng thái tối ưu định tuyến (modules3)
+        st.markdown("### 🚛 3. Kết quả định tuyến")
+        m3_view = st.session_state.get("m3_view")
+        if m3_view and m3_view.get("res", {}).get("ok"):
+            num_routes = len(m3_view["res"].get("routes", []))
+            st.success(f"**Lộ trình OR-Tools**: {num_routes} tuyến đã tối ưu")
+        else:
+            st.info("**Lộ trình OR-Tools**: Chưa chạy")
+
+        total_steps = len(MASTER_MODULES) + 2
+        current_progress = (
+            ready_count
+            + (1 if pr_cfg else 0)
+            + (1 if (m3_view and m3_view.get("res", {}).get("ok")) else 0)
+        ) / total_steps
         st.progress(current_progress)
         st.divider()
 
@@ -92,9 +108,10 @@ def render_sidebar():
             )
 
         st.divider()
-        if st.button("🗑️ Xóa toàn bộ phiên làm việc", use_container_width=True):
+        if st.button("🗑️ Xóa toàn bộ phiên & dọn RAM", use_container_width=True):
             for key in list(st.session_state.keys()):
                 del st.session_state[key]
+            st.cache_data.clear()  # Giải phóng toàn bộ cache OSRM & OR-Tools trên RAM
             st.rerun()
 
 # ============================================================================
@@ -104,11 +121,12 @@ def main():
     render_sidebar()
 
     st.title("🌐 Hệ Thống Quản Trị & Tối Ưu Vận Tải Thông Minh")
-    st.caption("Hoàn tất khai báo dữ liệu nền ở Tab 1, sau đó phân tích nhu cầu & thiết lập tham số vận hành ở Tab 2.")
+    st.caption("Khai báo dữ liệu nền (Tab 1) ➔ Phân tích nhu cầu & cấu hình tắc đường (Tab 2) ➔ Chạy tối ưu định tuyến OSRM + OR-Tools (Tab 3).")
 
-    tab_input, tab_prerouting = st.tabs([
+    tab_input, tab_prerouting, tab_routing = st.tabs([
         "📥 Tab 1: Khai báo dữ liệu đầu vào",
-        "🧩 Tab 2: Phân tích đơn hàng & Pre-Routing"
+        "🧩 Tab 2: Phân tích đơn hàng & Pre-Routing",
+        "🚛 Tab 3: Tối ưu định tuyến (OR-Tools)"
     ])
 
     # TAB 1: GỘP TOÀN BỘ 4 BƯỚC MASTER DATA (từ modules)
@@ -132,6 +150,10 @@ def main():
 
         with st.expander("⚙️ PHẦN 2: QUY ĐỊNH VẬN TẢI, TẮC ĐƯỜNG & VẬN TỐC (PRE-ROUTING)", expanded=True):
             render_pre_routing_tab()
+
+    # TAB 3: TỐI ƯU ĐỊNH TUYẾN OSRM + OR-TOOLS (từ modules3)
+    with tab_routing:
+        render_routing_engine_tab()
 
 if __name__ == "__main__":
     main()
