@@ -1,9 +1,8 @@
-gradio>=5.0
+streamlit
 pandas
-numpy
 openpyxl
 rapidfuzz
-unidecode
 geopy
-requests
 plotly
+ortools
+requests
