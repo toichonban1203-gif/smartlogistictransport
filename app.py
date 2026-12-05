@@ -14,7 +14,7 @@ from modules.product_master import render_product_input_section
 from modules.orders_master import render_orders_input_section
 
 # ============================================================================
-# ⚙️ CẤU HÌNH TRANG & SESSION STATE
+# ⚙️ CẤU HÌNH TRANG & METADATA
 # ============================================================================
 st.set_page_config(
     page_title="Smart Logistics - Master Data Hub",
@@ -31,7 +31,7 @@ MODULES_META = [
 ]
 
 # ============================================================================
-# 🧭 SIDEBAR: ĐIỀU HƯỚNG & GIÁM SÁT TIẾN ĐỘ CHUẨN HÓA
+# 🧭 SIDEBAR: GIÁM SÁT TIẾN ĐỘ & XUẤT FILE EXCEL TỔNG HỢP
 # ============================================================================
 def render_sidebar():
     with st.sidebar:
@@ -53,7 +53,6 @@ def render_sidebar():
         st.progress(ready_count / len(MODULES_META))
         st.divider()
 
-        # Nút xuất gói dữ liệu tổng hợp (Master Excel Workbook)
         if ready_count > 0:
             st.markdown("### 📦 Xuất dữ liệu tổng hợp")
             master_buffer = io.BytesIO()
@@ -85,30 +84,24 @@ def render_sidebar():
 def main():
     render_sidebar()
 
-    st.title("🌐 Trung Tâm Chuẩn Hóa Dữ Liệu Logistics (Master Data Hub)")
-    st.markdown(
-        "Quy trình chuẩn hóa dữ liệu đầu vào theo thứ tự khuyến nghị: "
-        "**1. Hạm đội xe** ➔ **2. Kho bãi** ➔ **3. Sản phẩm** ➔ **4. Đơn hàng**."
-    )
+    st.title("🌐 Trung Tâm Chuẩn Hóa Dữ Liệu Logistics")
+    st.caption("Hoàn tất khai báo 4 nhóm dữ liệu đầu vào theo thứ tự từ trên xuống dưới.")
 
-    tab1, tab2, tab3, tab4 = st.tabs([
-        "🚚 1. Hạm đội xe (Fleet)",
-        "🏭 2. Kho bãi (Warehouse)",
-        "📦 3. Sản phẩm (Product)",
-        "🧾 4. Đơn hàng (Orders)"
-    ])
+    # Tạo 1 Tab chính duy nhất (sẵn sàng để sau này cậu thêm Tab 2: Tối ưu tuyến đường...)
+    (tab_input,) = st.tabs(["📥 Khai báo dữ liệu đầu vào"])
 
-    with tab1:
-        render_fleet_input_section()
+    with tab_input:
+        with st.expander("🚚 BƯỚC 1: KHAI BÁO HẠM ĐỘI XE (FLEET MASTER DATA)", expanded=True):
+            render_fleet_input_section()
 
-    with tab2:
-        render_warehouse_input_section()
+        with st.expander("🏭 BƯỚC 2: KHAI BÁO KHO BÃI & TỌA ĐỘ (WAREHOUSE MASTER DATA)", expanded=True):
+            render_warehouse_input_section()
 
-    with tab3:
-        render_product_input_section()
+        with st.expander("📦 BƯỚC 3: KHAI BÁO DANH MỤC SẢN PHẨM (PRODUCT MASTER DATA)", expanded=True):
+            render_product_input_section()
 
-    with tab4:
-        render_orders_input_section()
+        with st.expander("🧾 BƯỚC 4: KHAI BÁO DANH SÁCH ĐƠN HÀNG (ORDERS MASTER DATA)", expanded=True):
+            render_orders_input_section()
 
 if __name__ == "__main__":
     main()
